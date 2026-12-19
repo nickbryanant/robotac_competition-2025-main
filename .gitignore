@@ -1,5 +1,6 @@
 # Ignore build artifacts
 build/
+build-*/
 
 # Ignore editor/IDE cache files
 .cache/

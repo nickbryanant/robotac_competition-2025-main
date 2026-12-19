@@ -1,15 +1,16 @@
 cmake_minimum_required(VERSION 3.16)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-project(proj1 C CXX ASM)
 
-# Set the target MCU and toolchain
+# Target MCU and toolchain. These must come before project(), or CMake sets up
+# the host compiler instead.
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR Cortex-M3)
-
-# Specify the compiler
 set(CMAKE_C_COMPILER arm-none-eabi-gcc)
 set(CMAKE_CXX_COMPILER arm-none-eabi-g++)
-set(CMAKE_ASM_COMPILER arm-none-eabi-as)
+set(CMAKE_ASM_COMPILER arm-none-eabi-gcc)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+
+project(proj1 C CXX ASM)
 
 # Set the target properties
 # Flags for C/C++/Assembly compilation steps (defines, architecture)
@@ -19,7 +20,7 @@ set(COMMON_FLAGS "-g -mcpu=cortex-m3 -mthumb")
 set(PREPROCESSOR_DEFINES "-DSTM32F10X_MD -DUSE_STDPERIPH_DRIVER")
 
 # Compiler flags
-set(CMAKE_C_FLAGS "${COMMON_FLAGS} ${PREPROCESSOR_DEFINES} -O2 -Wall")
+set(CMAKE_C_FLAGS "${COMMON_FLAGS} ${PREPROCESSOR_DEFINES} -O2 -Wall -ffunction-sections -fdata-sections")
 set(CMAKE_CXX_FLAGS "${COMMON_FLAGS} ${PREPROCESSOR_DEFINES} -O2 -Wall")
 
 # Assembly flags - ONLY include architecture flags, NOT preprocessor defines for .s files
@@ -27,7 +28,7 @@ set(CMAKE_ASM_FLAGS "${COMMON_FLAGS}") # <-- Corrected line
 
 # Linker flags (already looked good)
 set(LINKER_SCRIPT "${CMAKE_SOURCE_DIR}/stm32f103c6tx_flash.ld")
-set(CMAKE_EXE_LINKER_FLAGS "-T${LINKER_SCRIPT} -Wl,--gc-sections -Wl,-Map=${PROJECT_NAME}.map")
+set(CMAKE_EXE_LINKER_FLAGS "${COMMON_FLAGS} -T${LINKER_SCRIPT} -Wl,--gc-sections -Wl,-Map=${PROJECT_NAME}.map")
 # Include directories
 include_directories(
     ${CMAKE_SOURCE_DIR}/CMSIS
@@ -35,8 +36,6 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/Startup
     ${CMAKE_SOURCE_DIR}/User
     ${CMAKE_SOURCE_DIR}/Hardware
-    /usr/lib/gcc/arm-none-eabi/14.2.0/include
-    /usr/arm-none-eabi/include
 )
 
 # Source files
@@ -75,6 +74,7 @@ set(SOURCES
     Hardware/CH452.c
     Hardware/Motor.c
     Hardware/pid.c
+    Hardware/mpu6050.c
     Hardware/sys.c
     Startup/startup_stm32f103x6.s
 )
