@@ -1,137 +1,80 @@
 #include "Bsp.h"
 #include "CH452.h"
-#include "Motor.h"
-// #include "misc.h"
+#include "algo.h"
 #include "movement.h"
-#include "mpu6050.h"
-#include "stdio.h"
 
-int RPM = 0;
-// ADC value
-uint16_t adc_value;
+/*
+ * Match program
+ *  1. Type in the flame layout on the CH452 keypad.
+ *  2. pathFind() plans the run (the same planner as fire-collector-simulation).
+ *  3. runPlan() drives it, one grid move at a time.
+ *
+ * Not yet tested on the robot: see the README.
+ */
 
-// Distance measured in cm
-int distance;
+#define KEY_NONE 16    // CH452_GetKey(): nothing pressed
+#define KEY_DELETE 14  // '*'
+#define KEY_START 15   // '#'
+#define SHOW_DONE 0x0D // "d"
+#define SHOW_ERROR 0x0E // "E"
 
-int num = -1;
-short gx, gy, gz;
-short ax, ay,az;
-int g;
-	int a;
-int cnt = 0;
+// Static so they live in RAM, not on the stack
+static FlameColor map[MAP_SIZE * MAP_SIZE];
+static BotInstruction plan[MAX_INSTRUCTIONS + 1];
 
-int main(void) { // Initialize the system
-  BSP_Init();
-  // ServoMotor_Config();
-  //   uint8_t switch_state;
-  //TT_Motor_Init();
+// Wait for one key press and its release
+static uint8_t waitKey(void) {
+  uint8_t key;
+  while ((key = CH452_GetKey()) == KEY_NONE) delay_ms(10);
+  delay_ms(20);  // debounce
+  while (CH452_GetKey() != KEY_NONE) delay_ms(10);
+  delay_ms(20);
+  return key;
+}
 
-  //CH452_Init();
-  /*uint8_t switch_state;*/
-  moveForward(200);
-	//Set_Motor1_RPM(10);
-		//Set_Motor3_RPM(100);
-	// moveLeft(100);
-
-    // int num = CH452_GetKey();
-    // u16 pwm =200;
-    // TT_MotorAB_Set_Duty(800); // Set TT Motor
-		//Set_Motor1_RPM(50);
-		//Set_Motor2_RPM(50);
-		//Set_Motor3_RPM(-50); // set to opposite direction
-		//Set_Motor4_RPM(50);
-
-    //     case 0:
-    //       CH452_SetDigit(3, 0);
-    //       break;
-    //     case 1:
-    //       CH452_SetDigit(3, 1);
-    //       Set_Motor1_RPM(200);
-    //       break;
-    //     case 2:
-    //       CH452_SetDigit(3, 2);
-    //       Set_Motor1_RPM(0);
-    //       break;
-    //     case 3:
-    //       CH452_SetDigit(3, 3);
-    //       Set_Motor1_RPM(-200);
-    //       break;
-    //     case 4:
-    //       CH452_SetDigit(3, 4);
-    //       delay_ms(195);
-    //       TIM_SetCompare2(TIM2, 195); // 0
-    //       break;
-    //     case 5:
-    //       CH452_SetDigit(3, 5);
-    //       delay_ms(190);
-    //       TIM_SetCompare2(TIM2, 185); // 90��
-    //       break;
-    //     case 6:
-    //       CH452_SetDigit(3, 6);
-    //       delay_ms(190);
-    //       TIM_SetCompare2(TIM2, 175); // 180�ȣ���
-    //       break;
-    //     case 7:
-    //       CH452_SetDigit(3, 7);
-    //       break;
-    //     case 8:
-    //       CH452_SetDigit(3, 8);
-    //       break;
-    //     case 9:
-    //       CH452_SetDigit(3, 9);
-    //       break;
-    //     case 10:
-    //       CH452_SetDigit(3, 10);
-    //       break;
-    //     case 11:
-    //       CH452_SetDigit(3, 11);
-    //       break;
-    //     case 12:
-    //       CH452_SetDigit(3, 12);
-    //       break;
-    //     case 13:
-    //       CH452_SetDigit(3, 13);
-    //       break;
-    //     case 14:
-    //       CH452_SetDigit(3, 14);
-    //       break;
-    //     case 15:
-    //       CH452_SetDigit(3, 15);
-    //       break;
-    //     default:
-    //       break;
-    //     }
-    // Move motor
-    /* Set_Motor1_RPM(20);
-    delay_ms(2000);
-    Set_Motor1_RPM(-20);
-    delay_ms(2000); */
-
-    // Move servo
-    /* TIM_SetCompare2(TIM2, 184); // Move servo 1 counter clockwise
-    TIM_SetCompare1(TIM2, 184); // Move servo 2
-    delay_ms(2000);
-    TIM_SetCompare2(TIM2, 185); // Stop
-    TIM_SetCompare1(TIM2, 185);
-    delay_ms(2000);
-    TIM_SetCompare2(TIM2, 186); // Move clockwise
-    TIM_SetCompare1(TIM2, 186);
-    delay_ms(2000); */
-
-    // Photo electric switch
-    /* switch_state = Read_IO2;
-    if (switch_state == 0) // If the switch detects an object
-    {
-            Set_Motor1_RPM(20);
+/*
+ * Flames can only be in rows 1-3, so the layout is 15 keys: row 1 first,
+ * each row from column 0 to 4, in the same orientation as the simulator
+ * (start zone at the top, lookouts at the bottom). 0 = empty, 1 = blue,
+ * 2 = red. '*' deletes the last entry, '#' starts once all 15 are in.
+ * Display: digits 0-1 count the entries, digit 7 shows the last one.
+ */
+static void enterMap(void) {
+  int n = 0;
+  for (int i = 0; i < MAP_SIZE * MAP_SIZE; i++) map[i] = Empty;
+  CH452_Clear();
+  while (1) {
+    CH452_SetDigit(0, (u8)(n / 10));
+    CH452_SetDigit(1, (u8)(n % 10));
+    uint8_t key = waitKey();
+    if (key == KEY_DELETE && n > 0) {
+      n--;
+      map[(n % 5) * MAP_SIZE + 1 + n / 5] = Empty;
+    } else if (key == KEY_START && n == 15) {
+      return;
+    } else if (n < 15 && key <= Red) {
+      map[(n % 5) * MAP_SIZE + 1 + n / 5] = (FlameColor)key;  // 0/1/2 = Empty/Blue/Red
+      CH452_SetDigit(7, key);
+      n++;
     }
-    else
-    {
-    } */
-    // Start an ADC conversion
-    //     ADC_SoftwareStartConvCmd(ADC1, ENABLE);
+  }
+}
 
-    //     // IR test
-    //     adc_value = ADC_GetConversionValue(ADC1);
-    //     if (adc_value != 0)
-    //       distance = 1735 / adc_value - 6;
+int main(void) {
+  BSP_Init();
+  stopMotor();
+
+  while (1) {
+    enterMap();
+    pathFind(plan, map);
+    if (plan[0] == stop) {        // No plan: wrong layout (needs 4 blue + 4 red)
+      CH452_SetDigit(7, SHOW_ERROR);
+      waitKey();
+      continue;
+    }
+    CH452_Clear();
+    bool ok = runPlan(plan);
+    CH452_SetDigit(7, ok ? SHOW_DONE : SHOW_ERROR);
+    waitKey();                    // Any key: enter the next layout
+  }
 }
