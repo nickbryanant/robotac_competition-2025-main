@@ -545,6 +545,16 @@
               <FileType>1</FileType>
               <FilePath>.\User\movement.c</FilePath>
             </File>
+            <File>
+              <FileName>algo.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\algo.c</FilePath>
+            </File>
+            <File>
+              <FileName>utils.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\utils.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
