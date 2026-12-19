@@ -2,7 +2,10 @@
 #include "Bsp.h"
 
 // TODO: look up how this function can be implemented and utilized
-int balance_UP(float Angle, float Mechanical_balance, float Gyro) {}
+int balance_UP(float Angle, float Mechanical_balance, float Gyro) {
+  (void)Angle, (void)Mechanical_balance, (void)Gyro;
+  return 0;  // Not implemented (used to fall off the end without returning)
+}
 uint8_t sensor[7];
 // The sensors we are using is from IO12-IO6
 void readGreyscale() {
@@ -13,10 +16,14 @@ void readGreyscale() {
   sensor[4] = Read_IO8;
   sensor[5] = Read_IO7;
   sensor[6] = Read_IO6;//right
+#if INVERT_LINE_SENSORS
   invertSensor();
+#endif
 }
 
-// Invert for testing purpose on map in B1
+// After readGreyscale(), 0 means "this sensor is on the line" everywhere in
+// this file and in movement.c. INVERT_LINE_SENSORS (pid.h) was added for the
+// practice mat in B1; set it to match the mat you run on.
 void invertSensor (){
   for (int i = 0; i<7; i++){
     sensor[i] = !sensor[i];
@@ -43,9 +50,15 @@ int PID() {
   readGreyscale();
   for (int j = -3; j <= 3; j++) {
     sensor_average += !sensor[j + 3] * j; // weighted mean
-    sensor_sum += !sensor[j + 3];//left positive, right negative
+    sensor_sum += !sensor[j + 3];         // sensor[0] (left) weighs -3, sensor[6] (right) +3
   }
 
+  // No sensor on the line: no correction. (This used to divide by zero; the
+  // Cortex-M3 happens to return 0 for that, so behaviour is unchanged.)
+  if (sensor_sum == 0) {
+    lp = 0;
+    return 0;
+  }
   pos = (int)(sensor_average / sensor_sum);
 
   error = pos - sp;
