@@ -95,6 +95,11 @@ void Motor_Init() {
   TIM_TimeBaseInit(TIM1, &TIM_TimeBaseStructure); // Initialize TIM1
   TIM_TimeBaseInit(TIM3, &TIM_TimeBaseStructure); // Initialize TIM3
 
+  // Start from the library defaults: TIM_OC1Init() also reads the
+  // complementary-output fields on TIM1, and uninitialised values there can
+  // switch on outputs that share pins with TIM3 (motors 1 and 2).
+  TIM_OCStructInit(&TIM_OCInitStructure);
+  TIM_OCInitStructure.TIM_Pulse = 1000; // Both motor inputs off until a speed is set (= RPM 0)
   TIM_OCInitStructure.TIM_OCMode = TIM_OCMode_PWM2; // Select PWM mode 2
   TIM_OCInitStructure.TIM_OutputState =
       TIM_OutputState_Enable; // Enable compare output

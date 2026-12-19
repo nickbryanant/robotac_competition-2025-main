@@ -156,6 +156,10 @@ void TT_Motor_Init()
 	TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Up; // TIM up counter mode
 	TIM_TimeBaseInit(TIM2, &TIM_TimeBaseStructure);				// Initialize TIM2
 
+	// Start from the library defaults so no field is left uninitialised, with
+	// the output off (PWM mode 2: compare 1000 = 0% duty) until a speed is set.
+	TIM_OCStructInit(&TIM_OCInitStructure);
+	TIM_OCInitStructure.TIM_Pulse = 1000;
 	TIM_OCInitStructure.TIM_OCMode = TIM_OCMode_PWM2;			  // Select PWM mode 2
 	TIM_OCInitStructure.TIM_OutputState = TIM_OutputState_Enable; // Enable compare output
 	TIM_OCInitStructure.TIM_OCPolarity = TIM_OCPolarity_High;	  // Set output polarity high
