@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// This planner is shared with the robot firmware (fire-collector-bot, User/):
+// This planner is shared with the robot firmware (robotac_competition-2025-main, User/):
 // keep the two copies identical. On the microcontroller there is no console,
 // so diagnostic messages compile to nothing there.
 #if defined(__arm__) && !defined(ALGO_LOG_ON_ARM)

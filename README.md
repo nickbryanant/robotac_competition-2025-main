@@ -1,58 +1,59 @@
-> **About this copy.** Copied with permission from
-> [oihv/fire-collector-bot](https://github.com/oihv/fire-collector-bot), with its full
-> commit history. STM32 firmware for our team's robot in ROBOTAC 2025. Contributors, as
-> they appear in the history: Nikolas Tan (oihv), Stewart (yeboyuu), Samuel Alexander Setiawan,
-> Justin, and Nick Bryan Anthony (ZekrBry). The path-planning simulator is in
-> [fire-collector-simulation](https://github.com/nickbryanant/fire-collector-simulation).
+> Copied with permission from
+> [oihv/fire-collector-bot](https://github.com/oihv/fire-collector-bot), with the full
+> commit history. This is the STM32 firmware for our team's robot in ROBOTAC 2025.
+> Contributors, as they appear in the history: Nikolas Tan (oihv), Stewart (yeboyuu),
+> Samuel Alexander Setiawan, Justin, and Nick Bryan Anthony (ZekrBry). The path-planning
+> simulator is in
+> [robotac_competition-2025-simulator](https://github.com/nickbryanant/robotac_competition-2025-simulator).
 
-# Fire Collector Bot — firmware
+# ROBOTAC 2025 robot firmware
 
-Firmware for our ROBOTAC 2025 fire-collection robot: an STM32F103C6 on a custom
-board, four mecanum wheels, a 7-sensor greyscale line bar, and a CH452 keypad
-and display. The robot drives the arena's line grid from crossing to crossing,
-picks up 8 flames and places them on two high lookouts.
+Firmware for our fire-collecting robot for ROBOTAC 2025. The robot uses an
+STM32F103C6 on a custom board, four mecanum wheels, a 7-sensor greyscale line
+bar, and a CH452 keypad + display. It follows the line grid on the arena from
+crossing to crossing, picks up 8 flames and puts them on the two high lookouts.
 
-The route is planned on the robot by the same C planner that the
-[fire-collector-simulation](https://github.com/nickbryanant/fire-collector-simulation)
-runs in the browser. There it is checked against every one of the 450,450
-possible flame layouts.
+The route is planned on the robot itself, using the same C planner as the
+[simulator](https://github.com/nickbryanant/robotac_competition-2025-simulator)
+(where it's tested on all 450,450 possible flame layouts).
 
 ## Status
 
-| Part | State |
-|---|---|
-| Path planner (`User/algo.c`) | Shared with the simulator; tested on every layout there |
-| Match program (`User/main.c`) | Keypad layout entry → plan → drive. **Not yet run on the robot** |
-| Grid moves (`User/movement.c`) | Forward/back with line following, strafing, turning; host-tested with simulated sensors |
-| Claw and lookout placing | Not written yet: `collectFlame()` and `placeFlame()` are empty |
-| IR distance sensor | Can't work as wired (see below) |
+- Path planner (`User/algo.c`): done, same code as the simulator
+- Match program (`User/main.c`): enter the layout on the keypad, plan, drive.
+  Not tested on the real robot yet
+- Grid moves (`User/movement.c`): forward/back with line following, strafing,
+  turning. Tested on the PC with simulated sensors
+- Claw and placing flames on the lookout: not written yet
+  (`collectFlame()` and `placeFlame()` are empty)
+- IR distance sensor: can't work as it's wired right now (see the hardware
+  notes below)
 
 ## Running a match
 
-1. Power on. The display shows `00`.
-2. Type the layout on the keypad, 15 keys: row 1 first, then rows 2 and 3, each
-   from column 0 to 4, in the same orientation as the simulator (start zone at
-   the top). **0** empty, **1** blue, **2** red. **\*** deletes the last key.
-3. Press **#** to plan and go. The display ends on **d** (done) or **E** (a move
-   failed, or the layout isn't 4 blue + 4 red).
-4. Any key to enter the next layout.
+1. Turn it on. The display shows `00`.
+2. Type the layout on the keypad, 15 keys: row 1, then row 2, then row 3, each
+   from column 0 to 4, same orientation as the simulator (start zone at the
+   top). 0 = empty, 1 = blue, 2 = red. `*` deletes the last key.
+3. Press `#` to plan and start. At the end the display shows `d` (done) or `E`
+   (a move failed, or the layout isn't 4 blue + 4 red).
+4. Press any key to enter the next layout.
 
 ## Building
 
-**Keil µVision:** open `proj1.uvprojx` and build. The planner files are now part
-of the project.
+Keil µVision: open `proj1.uvprojx` and build.
 
-**GCC / CMake** (needs `arm-none-eabi-gcc`):
+GCC / CMake (needs `arm-none-eabi-gcc`):
 
 ```bash
 cmake -S . -B build && cmake --build build      # build/proj1.elf, .hex, .bin
 ```
 
-About 10 KB of the 32 KB flash and 3 KB of the 10 KB RAM. The stack is 2 KB:
-planning needs up to 784 bytes of it.
+It uses about 10 KB of the 32 KB flash and 3 KB of the 10 KB RAM. The stack is
+2 KB because planning needs up to 784 bytes.
 
-**Host tests** for the movement and line-following code. They run the real
-`movement.c` and `pid.c` with simulated sensors and a fake clock:
+Tests for the movement and line-following code run on a PC, with fake sensors
+and a fake clock:
 
 ```bash
 cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
@@ -60,62 +61,55 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
 
 ## Code layout
 
-| Path | |
-|---|---|
-| `User/main.c` | match program: keypad entry, planning, running the plan |
-| `User/movement.c` | grid moves, plan executor, claw/lookout hooks |
-| `User/algo.c`, `utils.c`, `definitions.h` | path planner (keep identical to the simulator's `wasm/`) |
-| `Hardware/pid.c` | line sensors, line-following PID, crossing detection |
-| `Hardware/Motor.c` | drive motors (TIM1, TIM3), servo setup (TIM2) |
-| `Hardware/Bsp.c` | board init, delays, software I²C, TT motor |
-| `Hardware/CH452.c`, `mpu6050.c` | keypad/display, IMU |
-| `tests/` | host tests with stub hardware |
+- `User/main.c`: match program (keypad input, planning, running the plan)
+- `User/movement.c`: grid moves, running a plan, claw/lookout functions
+- `User/algo.c`, `utils.c`, `definitions.h`: path planner (keep these the same
+  as the simulator's `wasm/` folder)
+- `Hardware/pid.c`: line sensors, line-following PID, crossing detection
+- `Hardware/Motor.c`: drive motors (TIM1, TIM3) and servo setup (TIM2)
+- `Hardware/Bsp.c`: board init, delays, software I2C, TT motor
+- `Hardware/CH452.c`, `mpu6050.c`: keypad/display and IMU
+- `tests/`: PC tests with stubbed hardware
 
 ## Changes in this copy
 
-- **The planner runs on the robot.** The robot had an older prototype planner
-  that wasn't in the Keil build, and nothing called it. It now has the
-  simulator's planner. That version scores the best possible result on every
-  layout and was reworked to fit this chip (192-byte plan buffers instead of
-  9 KB). `main()` used to drive forward forever as a bench test; it now runs a
-  match.
-- **Moves no longer stop before they start.** Every move begins on a line.
-  `moveRight`, `rotateCW` and `rotateCCW` saw that line and stopped at once;
-  only `moveLeft` drove off it first. All moves now leave the starting line
-  before looking for the next one. `moveForward` stops at the next crossing
-  again (its stop check had been commented out).
-- **No move can run forever.** Each gives up after 4 s without finding its line,
-  stops the motors, and the plan is abandoned.
-- **Motor timer setup.** `TIM_OC1Init()` reads TIM1's complementary-output
-  settings, which were left uninitialised. With the partial remap, those
-  outputs share pins with TIM3's motor 1 and 2 channels. The structs now start
-  from `TIM_OCStructInit()`, with outputs off until a speed is set.
-- **Line following.** No divide by zero when no sensor sees the line, and the
-  test-mat inversion is a named setting (`INVERT_LINE_SENSORS` in `pid.h`).
-- **Build.** CMake set the compiler after `project()`, left out `mpu6050.c` (link
-  error), and hard-coded a GCC 14.2 include path. The stack was 1 KB.
+- The planner now actually runs on the robot. Before, the robot had an older
+  prototype planner that wasn't in the Keil build and nothing called it, and
+  `main()` just drove forward forever as a bench test. Now it uses the
+  simulator's planner (shrunk to fit the chip: 192-byte plan buffers instead
+  of 9 KB) and runs a full match.
+- Moves don't stop before they start anymore. Every move starts on a line, and
+  `moveRight`, `rotateCW` and `rotateCCW` saw that line and stopped right
+  away. Now every move leaves its starting line first. `moveForward` stops at
+  the next crossing again (its stop check was commented out).
+- Every move gives up after 4 s if it can't find its line, and stops the
+  motors.
+- Motor timers: `TIM_OC1Init()` reads TIM1's complementary output settings,
+  which were never set. With the partial remap those outputs share pins with
+  TIM3's motor 1 and 2, so the structs now start from `TIM_OCStructInit()`
+  with outputs off.
+- Line following: no more divide by zero when no sensor sees the line, and
+  the test-mat inversion is a setting (`INVERT_LINE_SENSORS` in `pid.h`).
+- Build: CMake set the compiler after `project()`, missed `mpu6050.c`, and
+  had a hard-coded GCC 14.2 path. The stack was 1 KB.
 
-## Open hardware questions
+## Hardware notes (still to check on the robot)
 
-Things the code can't settle without the robot:
-
-- **Strafing on a horizontal line.** `moveForward` stops with the sensor bar on
-  the crossing's horizontal line. A sideways move then slides along that same
-  line, so "leave the starting line" may never happen. The move will now time
-  out instead of running forever, but strafing may need the bar moved off the
-  line first.
-- **Turn direction.** With every motor positive = forward, `motorCW()` turns
-  the robot *anticlockwise* seen from above. `TURN_LEFT`/`TURN_RIGHT` in
-  `movement.c` follow that. Swap them if `rotl` turns the robot right.
-- **Map orientation** for keypad entry (the planner's own note: check it on
-  the robot).
-- **Motor 2** is commented "soldered reversed" but isn't inverted in code;
-  motor 1 is.
-- **TIM2** is set up for both the claw servos (50 Hz) and the TT motor
-  (~100 Hz). Whichever initialisation runs last wins.
-- **IR sensor:** PA12 has no ADC input on the STM32F103 (`ADC_Channel_12` is
-  PC2, which this 48-pin chip doesn't have), and ADC1's clock is never enabled.
-  It needs rewiring to PA0–PA7 or PB0–PB1.
+- Strafing on a horizontal line: `moveForward` stops with the sensor bar on the
+  crossing's horizontal line, so a sideways move might slide along that same
+  line and never "leave" it. It will time out instead of running forever, but
+  the bar may need to be moved off the line first.
+- Turn direction: with every motor positive = forward, `motorCW()` turns the
+  robot anticlockwise (seen from above). `TURN_LEFT`/`TURN_RIGHT` in
+  `movement.c` follow that; swap them if `rotl` turns right.
+- Map orientation for the keypad input needs checking on the robot.
+- Motor 2 is commented as "soldered reversed" but isn't inverted in the code
+  (motor 1 is).
+- TIM2 is set up for both the claw servos (50 Hz) and the TT motor (~100 Hz),
+  so whichever runs last wins.
+- IR sensor: PA12 has no ADC input on the STM32F103 (`ADC_Channel_12` is PC2,
+  which this 48-pin chip doesn't have), and the ADC1 clock is never enabled.
+  It has to be moved to PA0-PA7 or PB0-PB1.
 
 ## Original to-do list
 

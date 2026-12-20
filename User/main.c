@@ -6,7 +6,7 @@
 /*
  * Match program
  *  1. Type in the flame layout on the CH452 keypad.
- *  2. pathFind() plans the run (the same planner as fire-collector-simulation).
+ *  2. pathFind() plans the run (the same planner as robotac_competition-2025-simulator).
  *  3. runPlan() drives it, one grid move at a time.
  *
  * Not yet tested on the robot: see the README.
